@@ -1,0 +1,28 @@
+<a class="skip-link" href="#main-content">Skip to content</a>
+
+<div class="app-frame">
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" routerLink="/" aria-label="FieldSync home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12.5l4 4L19 7" />
+          </svg>
+        </span>
+        <span>FieldSync</span>
+      </a>
+      <p class="header-note">Offline-first work management</p>
+    </div>
+  </header>
+
+  <main id="main-content" class="container main-content" tabindex="-1">
+    <router-outlet />
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>FieldSync</span>
+      <span>Work continues offline. Changes sync when a connection returns.</span>
+    </div>
+  </footer>
+</div>

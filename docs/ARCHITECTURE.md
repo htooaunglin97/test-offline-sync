@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Project** | **FieldSync** — an offline-first work item tracker |
-| **Status** | Architecture baseline accepted (2026-12-22). M0 compatibility spikes are complete; see `docs/adr/0001-tech-baseline.md`. Next milestone: M1. |
+| **Status** | Architecture baseline accepted (2026-12-22). M0 compatibility spikes and M1 foundations are complete; see `docs/adr/0001-tech-baseline.md` and `docs/adr/0002-foundations.md`. Next milestone: M2. |
 | **Date** | 2026-12-22 |
 | **Stack** | Angular 22 + Spring Boot 4.2 + Java 25 + PostgreSQL + Flyway + Hibernate ORM + Docker |
 | **Scope** | Reference design for the application: requirements, architecture, data model, API, delivery plan, and engineering guide |
@@ -1603,6 +1603,8 @@ See §9.3 for the Mermaid ERD and the table definitions in §9.2.
 ```text
 test-offline-sync/
 ├── README.md                     # overview, quick start, architecture links
+├── Makefile                      # dev, db-up, db-down, test targets
+├── .env.example                  # documented local overrides (DB name/user/password/port, server port)
 ├── docs/
 │   ├── ARCHITECTURE.md           # this document
 │   ├── adr/                      # ADR-0001-tech-baseline.md, ADR-0002-sync-protocol.md, ...
@@ -1620,7 +1622,7 @@ test-offline-sync/
 └── .github/workflows/            # CI: backend, frontend, e2e
 ```
 
-A single repository keeps API contract, client, tests, infrastructure, and docs in lockstep. Separate repositories or versioned client packages would only be preferable if different teams owned them independently. At the time of writing, M0 exists under `spikes/`; the `backend/`, `frontend/`, and remaining directories are created from M1 onward.
+A single repository keeps API contract, client, tests, infrastructure, and docs in lockstep. Separate repositories or versioned client packages would only be preferable if different teams owned them independently. At the time of writing, `backend/`, `frontend/`, `infra/compose/`, `scripts/`, and `.github/workflows/` exist from M1, and the M0 spikes remain under `spikes/`. `e2e/` and the remaining infrastructure arrive in later milestones.
 
 ### 12.2 Backend structure
 
@@ -1972,6 +1974,8 @@ When a sync failure is reported (or suspected), follow the same loop every time:
 | `toxiproxy` | Official Toxiproxy image (optional `chaos` profile) | Network fault injection for the simulation lab | Only in the `chaos` profile; `web` routes API through it when enabled |
 | `adminer` (or pgAdmin) | Optional `tools` profile | Inspect the database during development and debugging | Never part of default startup |
 
+The current Compose file (`infra/compose/compose.yaml`) starts only the `db` service; the backend and frontend run locally through `make dev` until the full-stack profile is added.
+
 **Two ways to work**
 
 1. **Daily development (fast feedback)**
@@ -2061,14 +2065,18 @@ A milestone can be split into sub-milestones (for example, M3–M4 are the heavi
 - **Verification**: backend `./mvnw -B test` → 3 tests passed (Testcontainers PostgreSQL 18.7, JSONB round-trip, `@Version`, Java 25 features); Compose run → `/actuator/health` UP; IndexedDB Playwright suite → 3 tests passed; Angular Vitest → 2 tests passed; production build + PWA Playwright offline check → 1 test passed (initial bundle 134.14 kB raw / 39.60 kB transfer). Full commands and outputs are in `docs/adr/0001-tech-baseline.md` and `spikes/README.md`.
 - **Outcome**: every risky integration is proven; the baseline is pinned (Boot 4.2.1, Hibernate 7.4.18.Final, PostgreSQL 18.7 image digest, Angular 22.3.x, Node 24.19.0) and reflected in §0 and ADR-0001.
 
-#### M1 — Foundations and CI (walking skeleton)
+#### M1 — Foundations and CI (completed 2026-12-22)
 
 - **Objective**: A deployable skeleton, development environment, and automated checks before feature work.
 - **Key concepts**: how a browser loads a web app; client-server basics; Angular standalone bootstrap/providers/DI/components/lifecycle; modern CSS tokens and responsive layout; Spring Boot auto-configuration and application lifecycle; Actuator; Docker Compose; Flyway baseline; Git workflow and CI.
-- **Deliverables**: repository layout; Compose `db`; backend skeleton with `/api/v1` ping, actuator health, ProblemDetail skeleton, Flyway baseline and `ddl-auto=validate`; Angular shell with standalone bootstrap, routing shell, design tokens, responsive layout, 404 and error states; dev proxy; CI (backend tests with Testcontainers, frontend tests + production build with budgets); README and contribution workflow.
-- **Verification**: context/health tests; Flyway+Testcontainers smoke; component smoke tests; CI green on a PR.
-- **Core implementation work**: Angular bootstrap/providers, layout and tokens, first Flyway migration + integration test, Compose file, CI workflow.
-- **DoD**: one command starts the DB, backend and frontend locally; CI gates PRs; the app loads at desktop and mobile widths.
+- **Delivered**:
+  - **Backend** (`backend/`): Spring Boot 4.2.1 on Java 25; `/api/v1/ping`; Actuator `health`/`info`; RFC 9457 `ApiExceptionHandler` with stable `code`, `timestamp`, field `errors`, and safe 500 responses; injected UTC `Clock`; Flyway `V1__baseline.sql` (`users`); Hibernate `validate`; OSIV off; environment-overridable config; Testcontainers wired to the pinned PostgreSQL 18.7 image.
+  - **Frontend** (`frontend/`): Angular 22 standalone/zoneless shell with skip link, header/main/footer landmarks, lazy `/` overview and `**` 404 routes with titles, light/dark design tokens, responsive layout, `/api` dev proxy, and initial/component-style budgets.
+  - **Local tooling**: `infra/compose/compose.yaml` (PostgreSQL 18.7 on host port 5433); `Makefile` (`dev`, `db-up`, `db-down`, `test`, …); `scripts/dev.sh` and `scripts/java-env.sh`; `.env.example`.
+  - **CI**: `.github/workflows/ci.yml` with backend (Temurin 25, Maven cache, `./mvnw -B verify`) and frontend (Node from `.nvmrc`, `npm ci`, tests, production build) jobs.
+  - **Documentation**: README quick start/roadmap and ADR-0002.
+- **Verification**: backend `./mvnw -B verify` → 9 tests passed (context/migration, ping, actuator, problem-detail paths, validation, no-leak 500); frontend Vitest → 6 tests passed across 4 files; production build initial bundle 216.49 kB raw / 60.99 kB transfer; `scripts/dev.sh` verified with `/api/v1/ping` direct, `/api/v1/ping` through the Angular proxy, `/actuator/health`, and clean shutdown of backend and frontend.
+- **DoD**: met — one command starts the DB, backend, and frontend; tests and budgets run in CI; the shell renders at desktop and mobile widths. See ADR-0002 for the decisions and consequences.
 
 #### M2 — Identity, devices, workspaces (online)
 

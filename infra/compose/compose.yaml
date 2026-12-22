@@ -1,0 +1,24 @@
+name: fieldsync
+
+services:
+  db:
+    # PostgreSQL 18.7, pinned by digest. Also used by backend Testcontainers tests.
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    environment:
+      POSTGRES_DB: ${DB_NAME:-fieldsync}
+      POSTGRES_USER: ${DB_USER:-fieldsync}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-fieldsync}
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-fieldsync} -d ${DB_NAME:-fieldsync}"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    volumes:
+      # PostgreSQL 18 keeps PGDATA under /var/lib/postgresql/18/docker; the volume root is /var/lib/postgresql.
+      - fieldsync-pgdata:/var/lib/postgresql
+
+volumes:
+  fieldsync-pgdata:

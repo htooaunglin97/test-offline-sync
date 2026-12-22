@@ -1,0 +1,63 @@
+<section class="hero" aria-labelledby="hero-title">
+  <p class="eyebrow">Offline-first work management</p>
+  <h1 id="hero-title">Keep field work moving, with or without a connection.</h1>
+  <p class="lede">
+    FieldSync lets teams manage projects and work items on site, even when the network drops. Changes are saved
+    on the device first, then synchronized and reconciled when connectivity returns.
+  </p>
+</section>
+
+<section class="features" aria-label="Core capabilities">
+  <article class="feature-card">
+    <span class="feature-index" aria-hidden="true">01</span>
+    <h2>Saved on the device</h2>
+    <p>
+      Every edit is committed to local storage before it touches the network, so work continues through dead
+      zones, refreshes, and restarts.
+    </p>
+  </article>
+
+  <article class="feature-card">
+    <span class="feature-index" aria-hidden="true">02</span>
+    <h2>Conflicts made visible</h2>
+    <p>
+      When two devices change the same record, independent fields merge automatically and genuine conflicts are
+      presented for a clear decision.
+    </p>
+  </article>
+
+  <article class="feature-card">
+    <span class="feature-index" aria-hidden="true">03</span>
+    <h2>Safe to retry</h2>
+    <p>
+      Each change carries a stable identity. Flaky connections, duplicate deliveries, and interrupted syncs
+      never double-apply an operation.
+    </p>
+  </article>
+</section>
+
+<section class="flow" aria-labelledby="flow-title">
+  <div>
+    <p class="eyebrow">How synchronization works</p>
+    <h2 id="flow-title">A small protocol with strict guarantees</h2>
+  </div>
+
+  <ol class="flow-steps">
+    <li>
+      <strong>Capture locally.</strong>
+      The record and its queued operation commit in one local transaction.
+    </li>
+    <li>
+      <strong>Push changes.</strong>
+      Pending operations are sent in order and answered one result at a time.
+    </li>
+    <li>
+      <strong>Merge on the server.</strong>
+      Versions detect divergence; non-overlapping edits combine automatically.
+    </li>
+    <li>
+      <strong>Pull updates.</strong>
+      Each device follows an ordered change feed and advances its cursor atomically.
+    </li>
+  </ol>
+</section>
