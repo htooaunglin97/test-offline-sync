@@ -1,0 +1,22 @@
+# OS / editor
+.DS_Store
+.idea/
+*.iml
+*.log
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Build outputs (spikes and application)
+target/
+dist/
+node_modules/
+.angular/
+
+# Test artifacts
+test-results/
+playwright-report/
+blob-report/
+coverage/

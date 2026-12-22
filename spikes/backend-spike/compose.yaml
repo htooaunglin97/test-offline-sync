@@ -1,0 +1,21 @@
+services:
+  db:
+    # Pinned to the locally verified PostgreSQL 18.7 image (Debian bookworm).
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    environment:
+      POSTGRES_DB: fieldsync_spike
+      POSTGRES_USER: fieldsync
+      POSTGRES_PASSWORD: fieldsync
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fieldsync -d fieldsync_spike"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      # PostgreSQL 18 images use PGDATA=/var/lib/postgresql/18/docker and declare /var/lib/postgresql as the volume.
+      - spike-pgdata:/var/lib/postgresql
+
+volumes:
+  spike-pgdata:

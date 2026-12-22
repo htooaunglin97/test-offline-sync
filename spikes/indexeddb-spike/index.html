@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>IndexedDB transaction spike</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+      code { background: #f2f2f2; padding: 0.1rem 0.3rem; border-radius: 4px; }
+      #status { font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <h1>IndexedDB transaction spike</h1>
+    <p>
+      This throwaway page proves two browser behaviours that FieldSync depends on:
+      a <code>readwrite</code> transaction commits atomically, and awaiting a non-IndexedDB
+      task inside a transaction lets the transaction auto-commit (so later requests fail with
+      <code>TransactionInactiveError</code>).
+    </p>
+    <p id="status">loading…</p>
+    <p>Open DevTools → Application → IndexedDB → <code>fieldsync-idb-spike</code> to inspect the store.</p>
+    <script type="module" src="./spike.js"></script>
+  </body>
+</html>
