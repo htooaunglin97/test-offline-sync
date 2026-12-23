@@ -37,3 +37,18 @@ info:
   app:
     name: FieldSync backend
     description: Offline-first work item tracker API
+
+app:
+  security:
+    jwt:
+      issuer: fieldsync-backend
+      audience: fieldsync-web
+      access-token-ttl: 15m
+      refresh-token-ttl: 30d
+      # Optional PEM files (PKCS#8 private key, X.509 public key). When both are unset an
+      # ephemeral RSA key pair is generated at startup; access tokens then expire on restart.
+      private-key-path: ${JWT_PRIVATE_KEY_PATH:}
+      public-key-path: ${JWT_PUBLIC_KEY_PATH:}
+    refresh-cookie:
+      name: fieldsync_refresh
+      secure: ${REFRESH_COOKIE_SECURE:false}

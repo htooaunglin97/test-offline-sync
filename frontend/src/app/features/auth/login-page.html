@@ -1,0 +1,57 @@
+<section class="auth-page" aria-labelledby="login-title">
+  <div class="auth-card card">
+    <header class="auth-header">
+      <p class="overline">Welcome back</p>
+      <h1 id="login-title">Sign in to FieldSync</h1>
+      <p class="muted">Use your account to open your workspaces.</p>
+    </header>
+
+    @if (errorMessage()) {
+      <div class="alert alert--error" role="alert">{{ errorMessage() }}</div>
+    }
+
+    <form class="auth-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <div class="form-field">
+        <label class="form-label" for="login-email">Email</label>
+        <input
+          id="login-email"
+          class="form-input"
+          [class.form-input--invalid]="showErrors() && form.controls.email.invalid"
+          type="email"
+          formControlName="email"
+          autocomplete="email"
+          [attr.aria-invalid]="showErrors() && form.controls.email.invalid ? 'true' : null"
+          [attr.aria-describedby]="showErrors() && form.controls.email.invalid ? 'login-email-error' : null"
+        />
+        @if (showErrors() && form.controls.email.invalid) {
+          <p class="form-error" id="login-email-error">Enter a valid email address.</p>
+        }
+      </div>
+
+      <div class="form-field">
+        <label class="form-label" for="login-password">Password</label>
+        <input
+          id="login-password"
+          class="form-input"
+          [class.form-input--invalid]="showErrors() && form.controls.password.invalid"
+          type="password"
+          formControlName="password"
+          autocomplete="current-password"
+          [attr.aria-invalid]="showErrors() && form.controls.password.invalid ? 'true' : null"
+          [attr.aria-describedby]="showErrors() && form.controls.password.invalid ? 'login-password-error' : null"
+        />
+        @if (showErrors() && form.controls.password.invalid) {
+          <p class="form-error" id="login-password-error">Enter your password.</p>
+        }
+      </div>
+
+      <button class="btn btn--primary auth-submit" type="submit" [disabled]="submitting()">
+        {{ submitting() ? 'Signing in…' : 'Sign in' }}
+      </button>
+    </form>
+
+    <p class="auth-switch muted">
+      New to FieldSync? <a routerLink="/register">Create an account</a>
+    </p>
+  </div>
+</section>

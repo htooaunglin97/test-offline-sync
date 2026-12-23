@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Project** | **FieldSync** — an offline-first work item tracker |
-| **Status** | Architecture baseline accepted (2026-12-22). M0 compatibility spikes and M1 foundations are complete; see `docs/adr/0001-tech-baseline.md` and `docs/adr/0002-foundations.md`. Next milestone: M2. |
+| **Status** | M0 compatibility spikes, M1 foundations, and M2 identity/devices/workspaces are complete (see ADR-0001, ADR-0002, ADR-0003). Next milestone: M3 (synchronization core on the server). |
 | **Date** | 2026-12-22 |
 | **Stack** | Angular 22 + Spring Boot 4.2 + Java 25 + PostgreSQL + Flyway + Hibernate ORM + Docker |
 | **Scope** | Reference design for the application: requirements, architecture, data model, API, delivery plan, and engineering guide |
@@ -1236,11 +1236,11 @@ flowchart TD
 
 #### `devices`
 - Columns: `id uuid PK` (server-issued `deviceId`), `user_id uuid NOT NULL FK users`, `install_id uuid NOT NULL` (random per browser profile, generated client-side), `name varchar(100)`, `platform varchar(40)`, `app_version varchar(30)`, `status varchar(20) NOT NULL CHECK (status IN ('ACTIVE','REVOKED'))`, `created_at`, `last_seen_at`, `revoked_at`.
-- Constraints/indexes: `UNIQUE (user_id, install_id)` so re-registering the same browser profile returns the same device; index on `(user_id)`.
+- Constraints/indexes: partial unique index on `(user_id, install_id) WHERE status = 'ACTIVE'` so one active device exists per browser installation while revoked devices remain as history (signing in again creates a fresh active device); index on `(user_id, created_at)`.
 - Notes: a different browser profile generates a new `installId` and therefore a new device. Device registration requires authentication and connectivity.
 
 #### `refresh_tokens`
-- Columns: `id uuid PK`, `user_id uuid NOT NULL FK users`, `device_id uuid NOT NULL FK devices`, `family_id uuid NOT NULL`, `token_hash char(64) NOT NULL UNIQUE` (SHA-256 hex), `created_at`, `expires_at`, `used_at`, `revoked_at`, `replaced_by_id uuid NULL FK refresh_tokens`.
+- Columns: `id uuid PK`, `user_id uuid NOT NULL FK users`, `device_id uuid NOT NULL FK devices`, `family_id uuid NOT NULL`, `token_hash varchar(64) NOT NULL UNIQUE` (SHA-256 hex), `created_at`, `expires_at`, `used_at`, `revoked_at`, `replaced_by_id uuid NULL FK refresh_tokens`.
 - Indexes: `(family_id)`, `(user_id, device_id)`, `(expires_at)` for cleanup.
 - Notes: only the hash is stored. Rotation marks the old token used and links the replacement. Presenting a token with `used_at`/`revoked_at` set indicates reuse: revoke the whole family. Row-level locking (`SELECT ... FOR UPDATE`) during refresh prevents two concurrent refreshes from both succeeding.
 
@@ -1288,7 +1288,7 @@ flowchart TD
 - Notes: `seq` is allocated from `sync_streams.last_change_seq` while holding that row's lock, so `seq` order equals commit order. One row per accepted state change; a conflict does not add a row; resolution adds one.
 
 #### `sync_operations` (idempotency and outcome ledger)
-- Columns: `operation_id uuid PK`, `workspace_id uuid NOT NULL`, `user_id uuid NOT NULL`, `device_id uuid NOT NULL`, `client_seq bigint NULL`, `operation_type varchar(20) NOT NULL CHECK (operation_type IN ('CREATE','UPDATE','DELETE','RESOLVE'))`, `entity_type varchar(30) NOT NULL`, `entity_id uuid NOT NULL`, `base_version bigint`, `request_hash char(64) NOT NULL`, `result varchar(20) NOT NULL CHECK (result IN ('APPLIED','MERGED','CONFLICT','REJECTED','RESOLVE'))`, `result_version bigint NULL`, `response jsonb NOT NULL`, `received_at`, `processed_at`.
+- Columns: `operation_id uuid PK`, `workspace_id uuid NOT NULL`, `user_id uuid NOT NULL`, `device_id uuid NOT NULL`, `client_seq bigint NULL`, `operation_type varchar(20) NOT NULL CHECK (operation_type IN ('CREATE','UPDATE','DELETE','RESOLVE'))`, `entity_type varchar(30) NOT NULL`, `entity_id uuid NOT NULL`, `base_version bigint`, `request_hash varchar(64) NOT NULL`, `result varchar(20) NOT NULL CHECK (result IN ('APPLIED','MERGED','CONFLICT','REJECTED','RESOLVE'))`, `result_version bigint NULL`, `response jsonb NOT NULL`, `received_at`, `processed_at`.
 - Constraints/indexes: PK `operation_id`; non-unique index `(device_id, client_seq)`; index `(workspace_id, processed_at)`; index `(entity_type, entity_id)`.
 - Notes: rows are immutable outcomes. `client_seq` is required for `CREATE`/`UPDATE`/`DELETE` (from the outbox) and is `NULL` for `RESOLVE` (sent online from the resolver, not queued). For `RESOLVE`, `operation_id` is the client's `resolutionId`, `base_version` is `expectedEntityVersion`, `entity_type`/`entity_id` describe the conflicted entity, and `request_hash` is computed from the canonical resolution request. No pruning in v1; production retention is discussed in §9.4.
 - **Why `(device_id, client_seq)` is not unique**: `clientSeq` is a device-local ordering aid, not an identity. If a browser profile's local database is reset while the installation ID is retained, the counter restarts and would collide with historical rows for the same device. Uniqueness of work comes from `operation_id`; ordering is enforced by the client's send order and the ledger. The index exists for diagnostics and audits.
@@ -1353,7 +1353,7 @@ erDiagram
         uuid user_id FK
         uuid device_id FK
         uuid family_id
-        char token_hash UK
+        varchar token_hash UK
         timestamptz expires_at
         timestamptz used_at
         timestamptz revoked_at
@@ -1421,7 +1421,7 @@ erDiagram
         bigint client_seq
         varchar operation_type
         varchar result
-        char request_hash
+        varchar request_hash
         jsonb response
     }
     SYNC_CONFLICTS {
@@ -2078,14 +2078,16 @@ A milestone can be split into sub-milestones (for example, M3–M4 are the heavi
 - **Verification**: backend `./mvnw -B verify` → 9 tests passed (context/migration, ping, actuator, problem-detail paths, validation, no-leak 500); frontend Vitest → 6 tests passed across 4 files; production build initial bundle 216.49 kB raw / 60.99 kB transfer; `scripts/dev.sh` verified with `/api/v1/ping` direct, `/api/v1/ping` through the Angular proxy, `/actuator/health`, and clean shutdown of backend and frontend.
 - **DoD**: met — one command starts the DB, backend, and frontend; tests and budgets run in CI; the shell renders at desktop and mobile widths. See ADR-0002 for the decisions and consequences.
 
-#### M2 — Identity, devices, workspaces (online)
+#### M2 — Identity, devices, workspaces (online) (completed 2026-12-23)
 
 - **Objective**: Secure accounts, sessions, devices, workspaces, and the frontend auth/navigation foundation.
 - **Key concepts**: HTTP request lifecycle (DNS/TLS/headers/cookies/status, same-origin), JWT access tokens vs refresh tokens, rotation/reuse detection, Argon2id, CSRF vs XSS, Spring Security filter chain and resource server, Spring MVC, JPA relationships/constraints, Bean Validation, ProblemDetail; Angular DI, functional interceptors, single-flight refresh, guards, router inputs, lazy routes, typed Reactive Forms.
-- **Deliverables**: migrations for users/devices/refresh tokens/workspaces/members; auth/device/workspace/member endpoints; security and integration tests; frontend login/register, workspace shell/switcher, device registration, auth/refresh interceptors, guards, error handling; OpenAPI docs; basic audit events.
-- **Verification**: 401/403/IDOR tests for every endpoint; refresh rotation and reuse; CSRF required on cookie endpoints; interceptor single-flight test; form validation; lazy route loading.
-- **Core implementation work**: token service and rotation, security filter-chain tests, refresh single-flight logic, guards and forms.
-- **DoD**: two users can register, log in, own/share a workspace, and perform owner/member operations; security tests pass; tokens never touch Web Storage.
+- **Delivered**:
+  - **Backend** (`auth/`, `workspace/`, `common/audit/`, `V2__identity_and_workspaces.sql`): accounts with Argon2id passwords and timing-equalised login failures; RS256 access JWTs with issuer/audience/account/device validation; opaque rotating refresh tokens (hashed, single-use, family revocation on reuse) delivered in an HttpOnly cookie scoped to `/api/v1/auth`; CSRF protection only on refresh/logout with a readable `XSRF-TOKEN` cookie; ProblemDetail 401/403 responses from the filter chain; device registration/listing/revocation with a partial unique index for one active device per user+install; workspace creation, membership listing, owner-only add-by-email and removal with non-member indistinguishability; independent-transaction audit events for security-relevant actions.
+  - **Frontend** (`core/auth`, `core/http`, `core/workspaces`, `features/auth`, `features/workspaces`): signal-based `AuthService` with in-memory access token, single-flight `refreshAccessToken`, and app-initializer `restoreSession`; `apiErrorInterceptor` → `authInterceptor` chain with one-time 401 refresh-and-replay; guards for auth/guest/workspace/workspace-entry; typed Reactive Forms for login and registration with accessible validation and server-error alerts; workspace shell with switcher, create-workspace form, account display and sign-out; workspace overview with members list and owner-only add/remove (inline confirmation); install-id and device-description service backed by localStorage with in-memory fallback.
+  - **Docs**: ADR-0003; README quick start and baseline updated.
+- **Verification**: backend `./mvnw -B verify` → **24 tests passed** (7 application/security basics, 3 error-handling, 10 auth flows, 4 workspace access); frontend Vitest → **36 tests passed** across 11 files; production build initial **288.00 kB raw / 78.80 kB transfer** (within budgets); live dev-stack smoke via the Angular proxy: register `201` → workspace list `200` → refresh with cookie + CSRF `200` (rotated token) → create workspace `201` → `/login` serves the SPA.
+- **DoD**: met — two users can register, sign in, own/share a workspace, and perform owner/member operations; all endpoint security tests pass; tokens are never written to Web Storage. See ADR-0003 for the design and trade-offs.
 
 #### M3 — Synchronization core on the server
 

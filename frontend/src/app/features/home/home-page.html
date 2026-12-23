@@ -5,6 +5,14 @@
     FieldSync lets teams manage projects and work items on site, even when the network drops. Changes are saved
     on the device first, then synchronized and reconciled when connectivity returns.
   </p>
+  <div class="hero-actions">
+    @if (authenticated()) {
+      <a class="btn btn--primary" routerLink="/app">Open workspace</a>
+    } @else {
+      <a class="btn btn--primary" routerLink="/register">Create an account</a>
+      <a class="btn btn--secondary" routerLink="/login">Sign in</a>
+    }
+  </div>
 </section>
 
 <section class="features" aria-label="Core capabilities">

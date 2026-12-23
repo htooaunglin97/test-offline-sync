@@ -1,0 +1,76 @@
+<section class="workspace-shell" aria-label="Workspace navigation">
+  <div class="workspace-bar">
+    <div class="workspace-controls">
+      <div class="form-field workspace-select">
+        <label class="form-label" for="workspace-switcher">Workspace</label>
+        <select
+          id="workspace-switcher"
+          class="form-input form-input--select"
+          [value]="workspaceId()"
+          (change)="switchWorkspace($event)"
+        >
+          @for (workspace of workspaces(); track workspace.id) {
+            <option [value]="workspace.id" [selected]="workspace.id === workspaceId()">
+              {{ workspace.name }}
+            </option>
+          }
+        </select>
+      </div>
+      <button
+        type="button"
+        class="btn btn--secondary"
+        (click)="toggleCreate()"
+        [attr.aria-expanded]="createOpen()"
+        aria-controls="create-workspace-form"
+      >
+        {{ createOpen() ? 'Close' : 'New workspace' }}
+      </button>
+    </div>
+
+    <div class="account-controls">
+      <span class="muted account-name">Signed in as <strong>{{ currentUser()?.displayName }}</strong></span>
+      <button type="button" class="btn btn--quiet" (click)="logout()">Sign out</button>
+    </div>
+  </div>
+
+  @if (createOpen()) {
+    <form
+      id="create-workspace-form"
+      class="card create-workspace"
+      [formGroup]="createForm"
+      (ngSubmit)="createWorkspace()"
+      novalidate
+    >
+      <h2>Create a workspace</h2>
+      <div class="create-workspace-row">
+        <div class="form-field">
+          <label class="form-label" for="new-workspace-name">Workspace name</label>
+          <input
+            id="new-workspace-name"
+            class="form-input"
+            [class.form-input--invalid]="showCreateErrors() && createForm.controls.name.invalid"
+            type="text"
+            formControlName="name"
+            autocomplete="off"
+            [attr.aria-invalid]="showCreateErrors() && createForm.controls.name.invalid ? 'true' : null"
+            [attr.aria-describedby]="showCreateErrors() && createForm.controls.name.invalid ? 'new-workspace-name-error' : null"
+          />
+          @if (showCreateErrors() && createForm.controls.name.invalid) {
+            <p class="form-error" id="new-workspace-name-error">Enter a workspace name (up to 120 characters).</p>
+          }
+        </div>
+        <div class="create-workspace-actions">
+          <button class="btn btn--primary" type="submit" [disabled]="creating()">
+            {{ creating() ? 'Creating…' : 'Create' }}
+          </button>
+          <button class="btn btn--quiet" type="button" (click)="toggleCreate()">Cancel</button>
+        </div>
+      </div>
+      @if (createError()) {
+        <p class="alert alert--error" role="alert">{{ createError() }}</p>
+      }
+    </form>
+  }
+
+  <router-outlet />
+</section>

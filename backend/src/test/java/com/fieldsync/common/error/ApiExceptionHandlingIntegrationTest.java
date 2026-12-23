@@ -20,6 +20,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -36,7 +37,7 @@ class ApiExceptionHandlingIntegrationTest {
 
 	@Test
 	void apiExceptionUsesItsErrorCodeAndDetail() throws Exception {
-		mockMvc.perform(get("/api/v1/test-errors/not-found"))
+		mockMvc.perform(get("/api/v1/test-errors/not-found").with(jwt()))
 			.andExpect(status().isNotFound())
 			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
 			.andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"))
@@ -48,7 +49,7 @@ class ApiExceptionHandlingIntegrationTest {
 
 	@Test
 	void validationErrorsIncludeFieldDetails() throws Exception {
-		mockMvc.perform(post("/api/v1/test-errors/validate")
+		mockMvc.perform(post("/api/v1/test-errors/validate").with(jwt())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{}"))
 			.andExpect(status().isBadRequest())
@@ -61,7 +62,7 @@ class ApiExceptionHandlingIntegrationTest {
 
 	@Test
 	void unexpectedErrorsDoNotLeakInternalMessages() throws Exception {
-		mockMvc.perform(get("/api/v1/test-errors/unexpected"))
+		mockMvc.perform(get("/api/v1/test-errors/unexpected").with(jwt()))
 			.andExpect(status().isInternalServerError())
 			.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
 			.andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))

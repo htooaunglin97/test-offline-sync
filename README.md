@@ -5,10 +5,11 @@ FieldSync is an **offline-first work item tracker**: an Angular single-page appl
 The design goes beyond response caching. The browser and the server hold independently changing replicas, and a small synchronization protocol reconciles them without losing acknowledged edits, duplicating operations, or silently overwriting concurrent changes.
 
 > **Project status**
-> The architecture is defined, the M0 compatibility spikes are complete, and the M1 foundation (backend skeleton, Angular shell, local development environment, CI) is in place. Authentication, synchronization, and offline support are built in M2 onward. The `spikes/` directory contains throwaway verification projects, not the application implementation. See [Roadmap](#roadmap) and the ADRs in [`docs/adr/`](docs/adr/).
+> M2 is complete: accounts, devices, refresh sessions, workspaces, memberships, audit events, and the Angular sign-in/register/workspace UI are implemented on top of the M1 foundation. Offline storage and synchronization are built in M3 onward. The `spikes/` directory contains throwaway verification projects, not the application implementation. See [Roadmap](#roadmap) and the ADRs in [`docs/adr/`](docs/adr/).
 
 ## Highlights
 
+- **Accounts and workspaces**: Argon2id passwords, short-lived JWT access tokens, rotating refresh sessions in HttpOnly cookies, device registration/revocation, and owner/member workspace roles.
 - **Offline CRUD** persisted in IndexedDB and durable across page refreshes, tab closes, and restarts.
 - **Push/pull synchronization** with client-generated UUIDs, per-record server versions, and an idempotency ledger.
 - **Field-level three-way merge** using server-side revision history. Genuine conflicts and delete/update races are resolved explicitly by a user.
@@ -63,9 +64,10 @@ The full design — requirements, architecture, sync protocol, schema, API, secu
 │   ├── ARCHITECTURE.md              # reference design and delivery plan
 │   └── adr/
 │       ├── 0001-tech-baseline.md    # verified toolchain versions and M0 evidence
-│       └── 0002-foundations.md      # M1 development topology and CI
-├── backend/                         # Spring Boot service (M1 skeleton)
-├── frontend/                        # Angular application (M1 shell)
+│       ├── 0002-foundations.md      # M1 development topology and CI
+│       └── 0003-identity-and-workspaces.md  # M2 auth, devices, workspaces
+├── backend/                         # Spring Boot service (M2: auth, devices, workspaces)
+├── frontend/                        # Angular application (M2: auth + workspace UI)
 ├── infra/compose/compose.yaml       # PostgreSQL 18.7 for local development
 ├── scripts/                         # dev.sh, java-env.sh
 ├── spikes/                          # M0 compatibility spikes (see spikes/README.md)
@@ -90,14 +92,27 @@ make dev
 
 `make dev` starts the PostgreSQL container (host port 5433), the Spring Boot backend (<http://localhost:8080>), and the Angular dev server (<http://localhost:4200>). The dev server proxies `/api` to the backend, so the browser sees a single origin. Press `Ctrl+C` to stop the backend and frontend; the database container keeps running until `make db-down`.
 
-Useful endpoints:
+Open <http://localhost:4200/register> to create an account. Registration creates a personal workspace and signs you in; from there you can switch workspaces, create new ones, and (as owner) add or remove members by email. The first backend start may take a few seconds while Flyway applies migrations and an ephemeral JWT signing key is generated.
+
+Useful URLs:
 
 | URL | Purpose |
 |---|---|
-| `http://localhost:4200/` | Application shell |
-| `http://localhost:4200/api/v1/ping` | Service identity through the dev proxy |
-| `http://localhost:8080/actuator/health` | Backend health (database included) |
-| `http://localhost:8080/actuator/info` | Application metadata |
+| `http://localhost:4200/` | Overview page with sign-in/create-account actions |
+| `http://localhost:4200/login`, `/register` | Account pages |
+| `http://localhost:4200/w/:workspaceId/overview` | Workspace page and member management (signed in) |
+| `http://localhost:8080/api/v1/ping` | Service identity (requires `Authorization: Bearer` token) |
+| `http://localhost:8080/actuator/health` | Backend health (public; includes database) |
+| `http://localhost:8080/actuator/info` | Application metadata (public) |
+
+API summary (all under `/api/v1`, JSON, RFC 9457 errors):
+
+- `POST /auth/register`, `POST /auth/login` — create a session; return an access token and set the HttpOnly refresh cookie.
+- `POST /auth/refresh` — rotate the refresh session (cookie + `X-XSRF-TOKEN`); `POST /auth/logout` — revoke it and clear the cookie.
+- `GET /users/me` — current profile.
+- `POST /devices`, `GET /devices`, `DELETE /devices/{id}` — register/list/revoke the user's devices.
+- `GET/POST /workspaces`, `GET /workspaces/{id}`, `GET/POST /workspaces/{id}/members`, `DELETE /workspaces/{id}/members/{userId}` — workspace and membership operations (owner-only writes for members).
+- Everything except register/login/refresh/logout and `/actuator/health|info` requires a bearer access token; refresh/logout also require the CSRF header.
 
 Other targets (`make help` lists them all):
 
@@ -123,9 +138,9 @@ Current baseline:
 
 | Suite | Result |
 |---|---|
-| Backend (`backend/`) | 9 tests — context/migration, ping, actuator health/info, 404/405 problem details, validation errors, safe 500 responses |
-| Frontend (`frontend/`) | 6 tests across 4 files — shell landmarks, overview page, 404 page, lazy routing |
-| Production build | Initial bundle 216.49 kB raw / 60.99 kB estimated transfer (budgets: warn 300 kB, error 500 kB) |
+| Backend (`backend/`) | **24 tests** — application/security basics (7), error handling (3), auth flows (10: registration, login, refresh rotation/reuse, CSRF, logout, device revocation, invalid/cross-user tokens), workspace access/roles (4) |
+| Frontend (`frontend/`) | **36 tests** across 11 files — auth service, single-flight refresh interceptor, guards, login/register forms, workspace service/page, routes, shell, home, 404 |
+| Production build | Initial bundle **288.00 kB raw / 78.80 kB estimated transfer** (budgets: warn 300 kB, error 500 kB); auth pages and workspace views are lazy-loaded chunks |
 
 Backend tests use Testcontainers with the same PostgreSQL 18.7 image digest as Compose; the first run pulls `testcontainers/ryuk` once. Frontend tests use the Angular CLI's Vitest builder with jsdom.
 
@@ -152,8 +167,8 @@ The `spikes/` directory contains the M0 projects that verified the baseline: Boo
 |---|---|---|
 | **M0** | Compatibility spikes, pinned baseline, ADR-0001 | ✅ Complete |
 | **M1** | Repository foundations, Compose dev environment, walking skeleton, CI | ✅ Complete |
-| **M2** | Authentication, devices, workspaces (online foundation) | Next |
-| **M3** | Sync core on the server: push/pull/resolve, merge engine, ledger, concurrency tests | Planned |
+| **M2** | Authentication, devices, workspaces (online foundation) | ✅ Complete |
+| **M3** | Sync core on the server: push/pull/resolve, merge engine, ledger, concurrency tests | Next |
 | **M4** | IndexedDB data layer and project/work item UI through the sync protocol | Planned |
 | **M5** | Offline writes, outbox, connectivity, retries, multi-tab coordination | Planned |
 | **M6** | Conflict resolution and delete/update reconciliation | Planned |
@@ -166,7 +181,7 @@ Each milestone lists its objective, concepts, deliverables, verification, and de
 ## Documentation
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — the reference design and delivery plan.
-- [`docs/adr/`](docs/adr/) — architecture decision records (ADR-0001 baseline, ADR-0002 foundations).
+- [`docs/adr/`](docs/adr/) — architecture decision records (ADR-0001 baseline, ADR-0002 foundations, ADR-0003 identity and workspaces).
 - [`spikes/README.md`](spikes/README.md) — how to run the M0 compatibility spikes.
 - [`frontend/README.md`](frontend/README.md) — frontend scripts and structure.
 

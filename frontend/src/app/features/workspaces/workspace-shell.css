@@ -1,0 +1,84 @@
+:host {
+  display: block;
+}
+
+.workspace-shell {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.workspace-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.workspace-controls,
+.account-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.workspace-select {
+  min-width: min(16rem, 70vw);
+}
+
+.account-controls {
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.account-name {
+  font-size: var(--text-sm);
+}
+
+.create-workspace {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.create-workspace h2 {
+  font-size: var(--text-lg);
+}
+
+.create-workspace-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.create-workspace-row .form-field {
+  flex: 1 1 16rem;
+}
+
+.create-workspace-actions {
+  display: flex;
+  gap: var(--space-2);
+  padding-top: 1.55rem;
+}
+
+.create-workspace .alert {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .workspace-bar {
+    align-items: stretch;
+  }
+
+  .account-controls {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .create-workspace-actions {
+    padding-top: 0;
+  }
+}

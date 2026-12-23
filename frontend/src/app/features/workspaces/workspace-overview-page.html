@@ -1,0 +1,126 @@
+@if (loading()) {
+  <p class="muted" role="status">Loading workspace…</p>
+} @else if (loadError()) {
+  <div class="card empty-state" role="alert">
+    <h1>Workspace unavailable</h1>
+    <p class="muted">{{ loadError() }}</p>
+    <a class="btn btn--secondary" routerLink="/app">Go to my workspace</a>
+  </div>
+} @else if (workspace(); as ws) {
+  <header class="page-heading">
+    <div>
+      <p class="overline">Workspace</p>
+      <h1>{{ ws.name }}</h1>
+      <p class="muted workspace-summary">
+        Created {{ ws.createdAt | date: 'mediumDate' }} · You are
+        {{ ws.role === 'OWNER' ? 'the owner' : 'a member' }} of this workspace.
+      </p>
+    </div>
+    <span class="badge" [class.badge--owner]="ws.role === 'OWNER'" [class.badge--member]="ws.role !== 'OWNER'">
+      {{ ws.role }}
+    </span>
+  </header>
+
+  <section class="card members-card" aria-labelledby="members-title">
+    <div class="members-header">
+      <h2 id="members-title">Members</h2>
+      <p class="muted">{{ members().length }} {{ members().length === 1 ? 'person' : 'people' }}</p>
+    </div>
+
+    <ul class="member-list">
+      @for (member of members(); track member.userId) {
+        <li class="member-row">
+          <div class="member-info">
+            <p class="member-name">
+              {{ member.displayName }}
+              @if (member.userId === currentUserId()) {
+                <span class="member-you muted">(you)</span>
+              }
+            </p>
+            <p class="member-email muted">{{ member.email }}</p>
+          </div>
+          <span class="badge" [class.badge--owner]="member.role === 'OWNER'" [class.badge--member]="member.role !== 'OWNER'">
+            {{ member.role }}
+          </span>
+          <div class="member-actions">
+            @if (canManage() && member.role !== 'OWNER') {
+              @if (pendingRemoval()?.userId === member.userId) {
+                <div class="confirm-remove" role="group" [attr.aria-label]="'Confirm removing ' + member.displayName">
+                  <button
+                    type="button"
+                    class="btn btn--danger btn--sm"
+                    (click)="confirmRemove()"
+                    [disabled]="removing()"
+                  >
+                    {{ removing() ? 'Removing…' : 'Remove' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn--quiet btn--sm"
+                    (click)="cancelRemove()"
+                    [disabled]="removing()"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              } @else {
+                <button
+                  type="button"
+                  class="btn btn--danger btn--sm"
+                  (click)="askRemove(member)"
+                  [attr.aria-label]="'Remove ' + member.displayName"
+                >
+                  Remove
+                </button>
+              }
+            }
+          </div>
+        </li>
+        @if (canManage() && pendingRemoval()?.userId === member.userId) {
+          <li class="remove-hint muted" role="note">
+            Removing {{ member.displayName }} immediately ends their access to this workspace.
+          </li>
+        }
+      }
+    </ul>
+
+    @if (removeError()) {
+      <p class="alert alert--error" role="alert">{{ removeError() }}</p>
+    }
+
+    @if (canManage()) {
+      <form class="add-member" [formGroup]="addForm" (ngSubmit)="addMember()" novalidate>
+        <div class="add-member-header">
+          <h3>Add a member</h3>
+          <p class="muted">They need an existing FieldSync account.</p>
+        </div>
+        @if (addError()) {
+          <p class="alert alert--error" role="alert">{{ addError() }}</p>
+        }
+        <div class="add-member-row">
+          <div class="form-field">
+            <label class="form-label" for="member-email">Email address</label>
+            <input
+              id="member-email"
+              class="form-input"
+              [class.form-input--invalid]="showAddErrors() && addForm.controls.email.invalid"
+              type="email"
+              formControlName="email"
+              autocomplete="off"
+              [attr.aria-invalid]="showAddErrors() && addForm.controls.email.invalid ? 'true' : null"
+              [attr.aria-describedby]="showAddErrors() && addForm.controls.email.invalid ? 'member-email-error' : null"
+            />
+            @if (showAddErrors() && addForm.controls.email.invalid) {
+              <p class="form-error" id="member-email-error">Enter a valid email address.</p>
+            }
+          </div>
+          <button class="btn btn--primary" type="submit" [disabled]="adding()">
+            {{ adding() ? 'Adding…' : 'Add member' }}
+          </button>
+        </div>
+      </form>
+    } @else {
+      <p class="muted members-note">Only the workspace owner can add or remove members.</p>
+    }
+  </section>
+}
