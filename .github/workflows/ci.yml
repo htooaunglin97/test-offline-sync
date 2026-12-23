@@ -31,6 +31,8 @@ jobs:
   frontend:
     name: Frontend (Angular 22, Vitest, production build)
     runs-on: ubuntu-latest
+    env:
+      NG_CLI_ANALYTICS: 'false'
     steps:
       - uses: actions/checkout@v4
 

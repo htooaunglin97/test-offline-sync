@@ -4,6 +4,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Never let the Angular CLI stop on its first-run analytics prompt in a background/non-interactive shell.
+export NG_CLI_ANALYTICS=false
+
 # shellcheck source=scripts/java-env.sh
 source scripts/java-env.sh
 

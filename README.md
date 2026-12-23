@@ -119,6 +119,7 @@ API summary (all under `/api/v1`, JSON, RFC 9457 errors):
 
 - If Angular reports that port 4200 is already in use, a previous dev server is still running: find it with `lsof -nP -iTCP:4200 -sTCP:LISTEN`, stop it, then rerun `make dev` (the same applies to port 8080 for the backend).
 - After pulling older commits or changing auth code, clear site cookies for `localhost` if sign-in behaves unexpectedly, and restart `make dev` so the backend picks up the latest classes.
+- If Angular exits with `User force closed the prompt` / `ExitPromptError`, the CLI's first-run analytics prompt was closed by a non-interactive shell. This workspace sets `cli.analytics` to `false` in `frontend/angular.json`, and `scripts/dev.sh` exports `NG_CLI_ANALYTICS=false`; an already-running older checkout can also be fixed with `export NG_CLI_ANALYTICS=false` before `make dev`.
 - The browser console should be clean on a fresh visit. The app only calls `/auth/refresh` when the readable `fieldsync_session` hint cookie exists, after first calling `/auth/csrf` to obtain the CSRF cookie.
 
 Other targets (`make help` lists them all):
