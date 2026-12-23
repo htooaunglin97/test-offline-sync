@@ -55,6 +55,15 @@ class AuthFlowIntegrationTest {
 	@Autowired
 	private JsonMapper jsonMapper;
 
+	@Test
+	void csrfEndpointBootstrapsReadableTokenWithoutAuthentication() throws Exception {
+		MvcResult result = mockMvc.perform(get("/api/v1/auth/csrf"))
+			.andExpect(status().isNoContent())
+			.andReturn();
+
+		assertThat(setCookieHeader(result, XSRF_COOKIE)).doesNotContain("HttpOnly");
+	}
+
 	// ---------------------------------------------------------------- registration
 
 	@Test
@@ -82,6 +91,9 @@ class AuthFlowIntegrationTest {
 			.doesNotContain("Secure");
 		String xsrfSetCookie = setCookieHeader(result, XSRF_COOKIE);
 		assertThat(xsrfSetCookie).doesNotContain("HttpOnly");
+		String sessionHintSetCookie = setCookieHeader(result, "fieldsync_session");
+		assertThat(sessionHintSetCookie).contains("Path=/", "Max-Age=2592000", "SameSite=Lax")
+			.doesNotContain("HttpOnly");
 
 		String accessToken = accessToken(result);
 		UUID userId = userId(result);
@@ -215,6 +227,7 @@ class AuthFlowIntegrationTest {
 			.andExpect(jsonPath("$.code").value("AUTH_REFRESH_REUSED"))
 			.andReturn();
 		assertThat(setCookieHeader(reuse, REFRESH_COOKIE)).contains("Max-Age=0");
+		assertThat(setCookieHeader(reuse, "fieldsync_session")).contains("Max-Age=0");
 
 		// The newest token in the family is now revoked as well.
 		mockMvc.perform(post("/api/v1/auth/refresh").cookie(refresh2).with(csrf()))
@@ -253,6 +266,8 @@ class AuthFlowIntegrationTest {
 			.andExpect(status().isNoContent())
 			.andReturn();
 		assertThat(setCookieHeader(loggedOut, REFRESH_COOKIE)).contains("Max-Age=0");
+		assertThat(setCookieHeader(loggedOut, "fieldsync_session")).contains("Max-Age=0");
+		assertThat(setCookieHeader(loggedOut, XSRF_COOKIE)).isNotNull();
 
 		mockMvc.perform(post("/api/v1/auth/refresh").cookie(refresh).with(csrf()))
 			.andExpect(status().isUnauthorized())

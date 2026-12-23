@@ -37,6 +37,7 @@ The system is a same-origin SPA and a stateless Spring Security resource server.
   - Expired tokens are revoked and return `401 AUTH_REFRESH_EXPIRED`.
 - `AuthService.refresh` is annotated `@Transactional(noRollbackFor = ApiException.class)` so reuse detection and expiry revocations commit even though the request ends with an exception. Failed logins rely on the same idea through `AuditService`'s independent transaction.
 - The refresh cookie (`fieldsync_refresh`) is `HttpOnly`, `SameSite=Lax`, scoped to `Path=/api/v1/auth`, and `Secure` when `REFRESH_COOKIE_SECURE=true` (default `false` for plain-HTTP local development). The controller clears it with `Max-Age=0` on logout and on any failed refresh.
+- Alongside it, `RefreshCookieService` writes **`fieldsync_session=1`**: a readable, non-secret hint cookie at `Path=/` with the same lifetime and Secure flag. The SPA uses it to skip the refresh probe when signed out and to know that CSRF must be primed before restoring a session in a new browser session. It is cleared together with the refresh cookie.
 - `POST /api/v1/auth/logout` revokes the family of the presented token, audits `LOGOUT`, and clears the cookie. It is idempotent and returns `204` even without a cookie. Access tokens are stateless and remain valid until expiry unless the device is revoked.
 
 ### 3. CSRF for cookie endpoints only
@@ -44,6 +45,7 @@ The system is a same-origin SPA and a stateless Spring Security resource server.
 - The API is a bearer-token resource server; only `POST /api/v1/auth/refresh` and `POST /api/v1/auth/logout` rely on an ambient cookie, so only those two endpoints are CSRF-protected. A request matcher ignores CSRF for every other request (including register/login and all bearer-authenticated APIs).
 - CSRF uses `CookieCsrfTokenRepository.withHttpOnlyFalse()` (readable `XSRF-TOKEN` cookie, header `X-XSRF-TOKEN`) with the plain `CsrfTokenRequestAttributeHandler` (not the XOR-masking default) so the header value matches the cookie value for an SPA.
 - Spring Security's deferred CSRF token is resolved by `CsrfCookieFilter` (registered after `CsrfFilter`), which also guarantees the `XSRF-TOKEN` cookie is written even if the repository did not write it. This was needed because the token is otherwise only materialized when accessed, and the mock-MVC path showed inconsistent cookie emission depending on prior requests.
+- `GET /api/v1/auth/csrf` is a public endpoint that returns `204` and exists solely to bootstrap the readable `XSRF-TOKEN` cookie. `XSRF-TOKEN` is deliberately a **session** cookie (no `Max-Age`), while `fieldsync_refresh` and `fieldsync_session` persist across browser restarts. A new browser session therefore primes CSRF with this GET before calling the CSRF-protected refresh endpoint. Without it, the first startup after reopening a browser would receive `403 ACCESS_DENIED` because the refresh cookie survived but the CSRF cookie did not.
 - Angular's `HttpClient` sends `X-XSRF-TOKEN` automatically for same-origin non-GET requests once the cookie exists; no manual CSRF handling is required in components.
 
 ### 4. Security error contract and route rules
@@ -77,7 +79,7 @@ The system is a same-origin SPA and a stateless Spring Security resource server.
 
 - `AuthService` owns session state with signals: `user`, `workspaces`, `isAuthenticated`; the access token is a private in-memory field exposed only through `getAccessToken()`.
 - `refreshAccessToken()` is single-flight (`refreshInFlight` promise shared by concurrent callers). A 401/403 from refresh clears the local session; network failures do not clear it.
-- `restoreSession()` runs in `provideAppInitializer`: refresh → `GET /users/me` → `GET /workspaces`; failure leaves the app signed out.
+- `restoreSession()` runs in `provideAppInitializer`. If the readable `fieldsync_session` hint cookie is absent, it clears state and returns without any HTTP request (no noisy 401/403 on a first visit). Otherwise it calls `GET /auth/csrf` to mint a fresh `XSRF-TOKEN` cookie, then refresh → `GET /users/me` → `GET /workspaces`; any failure clears the session and leaves the app signed out.
 - `login`/`register` send the install id + device metadata; `register` creates the account and logs in immediately. `logout` always clears local state, even if the server call fails.
 - HTTP interceptors run in the order `apiErrorInterceptor` (outermost) → `authInterceptor`. The auth interceptor attaches the bearer token to `/api/**` except auth endpoints; on a 401 from a protected API it refreshes once through the shared `refreshAccessToken()` and replays the request with a `HttpContextToken` retry marker. The error interceptor converts failed responses into `ApiError` (`status`, `code`, `message`, `fieldErrors`; network failures become `NETWORK_ERROR`).
 - Guards: `authGuard` (redirect `/login?returnUrl=…`), `guestGuard` (signed-in users leave login/register for `/app`), `workspaceGuard` (workspace must be in the user's list), `workspaceEntryGuard` (`/app` resolves to the first workspace's overview or `/`).
@@ -89,10 +91,11 @@ The system is a same-origin SPA and a stateless Spring Security resource server.
 
 | Check | Result |
 |---|---|
-| Backend `./mvnw -B verify` | **24 tests passed** — `FieldSyncApplicationTests` (7), `ApiExceptionHandlingIntegrationTest` (3), `AuthFlowIntegrationTest` (10), `WorkspaceAccessIntegrationTest` (4) |
-| Frontend `CI=true npm test -- --watch=false` | **36 tests passed** across 11 spec files (auth service, interceptor, guards, login/register pages, workspace service/page, routes, shell, home, 404) |
-| Frontend production build | Initial **288.00 kB raw / 78.80 kB transfer** (within 300 kB warning / 500 kB error budget); lazy route chunks for auth pages, workspace shell/overview, home, 404 |
+| Backend `./mvnw -B verify` | **25 tests passed** — `FieldSyncApplicationTests` (7), `ApiExceptionHandlingIntegrationTest` (3), `AuthFlowIntegrationTest` (11), `WorkspaceAccessIntegrationTest` (4) |
+| Frontend `CI=true npm test -- --watch=false` | **37 tests passed** across 11 spec files (auth service, interceptor, guards, login/register pages, workspace service/page, routes, shell, home, 404) |
+| Frontend production build | Initial **288.20 kB raw / 78.93 kB transfer** (within 300 kB warning / 500 kB error budget); lazy route chunks for auth pages, workspace shell/overview, home, 404 |
 | Live dev-stack smoke via Angular proxy | register `201` → workspace list `200` → refresh with refresh cookie + `X-XSRF-TOKEN` `200` and rotated token → workspace create `201` → workspace list includes new workspace → `/login` serves the SPA |
+| Headless Chrome (system Chrome) | fresh signed-out visit to `/` makes **zero** failed HTTP requests / console errors; UI registration reaches the workspace overview with no errors; a persistent browser profile closed and reopened restores the session (hint + `/auth/csrf` + refresh) and opens the workspace with no errors |
 | Static analysis of test flow | Refresh without CSRF returns `403 ACCESS_DENIED`; replaying a rotated refresh token returns `401 AUTH_REFRESH_REUSED` and revokes the family; a revoked device's access token returns `401 AUTH_INVALID_TOKEN` and its refresh returns `403 AUTH_DEVICE_REVOKED` |
 
 ## Consequences
@@ -103,3 +106,5 @@ The system is a same-origin SPA and a stateless Spring Security resource server.
 - **Known trade-off**: access-token validation performs two database lookups per request to make revocation immediate. Caching or embedding a device epoch can replace this if throughput demands it later.
 - **Deferred**: member removal when the user has assigned work items (M3, with `work_items`); offline session marker and local data (M4/M8); rate limiting on login/refresh; password reset/MFA; refresh-token cleanup job.
 - **Frontend bundle**: the initial bundle is close to the 300 kB warning threshold (288 kB raw) after adding the router guards, Reactive Forms, and HTTP client. Future growth should lazy-load heavier features and may require revisiting the budget explicitly.
+
+- **Startup refresh probe (fixed before commit)**: the first implementation called `POST /auth/refresh` unconditionally on startup. With no CSRF cookie this produced `403 ACCESS_DENIED` on every first visit and, worse, would have failed session restore in a new browser session because `XSRF-TOKEN` is a session cookie while the refresh cookie persists. The `fieldsync_session` hint cookie plus `GET /auth/csrf` bootstrap resolve both cases.

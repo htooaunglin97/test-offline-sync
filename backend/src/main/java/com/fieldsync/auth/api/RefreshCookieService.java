@@ -15,13 +15,24 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 
 /**
- * Reads and writes the refresh-session cookie. The cookie is HttpOnly, SameSite=Lax, scoped to
- * the auth endpoints, and marked Secure when configured for HTTPS deployments.
+ * Reads and writes the authentication cookies.
+ *
+ * <ul>
+ *   <li>{@code fieldsync_refresh}: HttpOnly, SameSite=Lax, scoped to the auth endpoints, marked
+ *       Secure when configured for HTTPS deployments.</li>
+ *   <li>{@code fieldsync_session}: a readable, non-secret hint that a refresh session may exist.
+ *       The SPA uses it to avoid probing {@code /auth/refresh} when signed out and to know that it
+ *       should bootstrap CSRF before restoring a session in a new browser session.</li>
+ * </ul>
  */
 @Component
 public class RefreshCookieService {
 
+	public static final String SESSION_HINT_COOKIE = "fieldsync_session";
+
 	private static final String COOKIE_PATH = "/api/v1/auth";
+
+	private static final String SESSION_HINT_PATH = "/";
 
 	private static final String SAME_SITE = "Lax";
 
@@ -35,12 +46,18 @@ public class RefreshCookieService {
 	}
 
 	public void write(HttpServletResponse response, String rawRefreshToken) {
+		Duration maxAge = jwtProperties.getRefreshTokenTtl();
 		response.addHeader(HttpHeaders.SET_COOKIE,
-				buildCookie(rawRefreshToken, jwtProperties.getRefreshTokenTtl()).toString());
+				buildCookie(properties.getName(), rawRefreshToken, COOKIE_PATH, maxAge, true).toString());
+		response.addHeader(HttpHeaders.SET_COOKIE,
+				buildCookie(SESSION_HINT_COOKIE, "1", SESSION_HINT_PATH, maxAge, false).toString());
 	}
 
 	public void clear(HttpServletResponse response) {
-		response.addHeader(HttpHeaders.SET_COOKIE, buildCookie("", Duration.ZERO).toString());
+		response.addHeader(HttpHeaders.SET_COOKIE,
+				buildCookie(properties.getName(), "", COOKIE_PATH, Duration.ZERO, true).toString());
+		response.addHeader(HttpHeaders.SET_COOKIE,
+				buildCookie(SESSION_HINT_COOKIE, "", SESSION_HINT_PATH, Duration.ZERO, false).toString());
 	}
 
 	public Optional<String> read(HttpServletRequest request) {
@@ -55,12 +72,12 @@ public class RefreshCookieService {
 			.findFirst();
 	}
 
-	private ResponseCookie buildCookie(String value, Duration maxAge) {
-		return ResponseCookie.from(properties.getName(), value)
-			.httpOnly(true)
+	private ResponseCookie buildCookie(String name, String value, String path, Duration maxAge, boolean httpOnly) {
+		return ResponseCookie.from(name, value)
+			.httpOnly(httpOnly)
 			.secure(properties.isSecure())
 			.sameSite(SAME_SITE)
-			.path(COOKIE_PATH)
+			.path(path)
 			.maxAge(maxAge)
 			.build();
 	}

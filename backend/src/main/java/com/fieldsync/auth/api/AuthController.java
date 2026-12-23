@@ -16,6 +16,7 @@ import com.fieldsync.auth.application.AuthService.RefreshedSession;
 import com.fieldsync.common.error.ApiException;
 import com.fieldsync.common.error.ErrorCode;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -39,6 +40,16 @@ public class AuthController {
 	public AuthController(AuthService authService, RefreshCookieService refreshCookies) {
 		this.authService = authService;
 		this.refreshCookies = refreshCookies;
+	}
+
+	/**
+	 * Bootstraps the readable {@code XSRF-TOKEN} cookie for the SPA. The CSRF cookie is a session
+	 * cookie, so the client calls this before a CSRF-protected refresh when starting a new browser
+	 * session. {@code CsrfCookieFilter} writes the cookie on every response, including this one.
+	 */
+	@GetMapping("/csrf")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void csrf() {
 	}
 
 	@PostMapping("/register")

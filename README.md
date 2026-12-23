@@ -108,11 +108,18 @@ Useful URLs:
 API summary (all under `/api/v1`, JSON, RFC 9457 errors):
 
 - `POST /auth/register`, `POST /auth/login` — create a session; return an access token and set the HttpOnly refresh cookie.
-- `POST /auth/refresh` — rotate the refresh session (cookie + `X-XSRF-TOKEN`); `POST /auth/logout` — revoke it and clear the cookie.
+- `GET /auth/csrf` — public, returns `204` and bootstraps the readable `XSRF-TOKEN` cookie.
+- `POST /auth/refresh` — rotate the refresh session (cookie + `X-XSRF-TOKEN`); `POST /auth/logout` — revoke it and clear the cookies.
 - `GET /users/me` — current profile.
 - `POST /devices`, `GET /devices`, `DELETE /devices/{id}` — register/list/revoke the user's devices.
 - `GET/POST /workspaces`, `GET /workspaces/{id}`, `GET/POST /workspaces/{id}/members`, `DELETE /workspaces/{id}/members/{userId}` — workspace and membership operations (owner-only writes for members).
-- Everything except register/login/refresh/logout and `/actuator/health|info` requires a bearer access token; refresh/logout also require the CSRF header.
+- Everything except register/login/refresh/logout/csrf and `/actuator/health|info` requires a bearer access token; refresh/logout also require the CSRF header.
+
+**Troubleshooting `make dev`**
+
+- If Angular reports that port 4200 is already in use, a previous dev server is still running: find it with `lsof -nP -iTCP:4200 -sTCP:LISTEN`, stop it, then rerun `make dev` (the same applies to port 8080 for the backend).
+- After pulling older commits or changing auth code, clear site cookies for `localhost` if sign-in behaves unexpectedly, and restart `make dev` so the backend picks up the latest classes.
+- The browser console should be clean on a fresh visit. The app only calls `/auth/refresh` when the readable `fieldsync_session` hint cookie exists, after first calling `/auth/csrf` to obtain the CSRF cookie.
 
 Other targets (`make help` lists them all):
 
@@ -138,9 +145,9 @@ Current baseline:
 
 | Suite | Result |
 |---|---|
-| Backend (`backend/`) | **24 tests** — application/security basics (7), error handling (3), auth flows (10: registration, login, refresh rotation/reuse, CSRF, logout, device revocation, invalid/cross-user tokens), workspace access/roles (4) |
-| Frontend (`frontend/`) | **36 tests** across 11 files — auth service, single-flight refresh interceptor, guards, login/register forms, workspace service/page, routes, shell, home, 404 |
-| Production build | Initial bundle **288.00 kB raw / 78.80 kB estimated transfer** (budgets: warn 300 kB, error 500 kB); auth pages and workspace views are lazy-loaded chunks |
+| Backend (`backend/`) | **25 tests** — application/security basics (7), error handling (3), auth flows (11: registration, login, refresh rotation/reuse, CSRF bootstrap/requirement, logout, device revocation, invalid/cross-user tokens), workspace access/roles (4) |
+| Frontend (`frontend/`) | **37 tests** across 11 files — auth service (including CSRF-primed session restore), single-flight refresh interceptor, guards, login/register forms, workspace service/page, routes, shell, home, 404 |
+| Production build | Initial bundle **288.20 kB raw / 78.93 kB estimated transfer** (budgets: warn 300 kB, error 500 kB); auth pages and workspace views are lazy-loaded chunks |
 
 Backend tests use Testcontainers with the same PostgreSQL 18.7 image digest as Compose; the first run pulls `testcontainers/ryuk` once. Frontend tests use the Angular CLI's Vitest builder with jsdom.
 

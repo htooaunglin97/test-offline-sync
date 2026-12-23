@@ -52,7 +52,8 @@ public class SecurityConfig {
 			.logout(AbstractHttpConfigurer::disable)
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(auth -> auth
-				.requestMatchers("/api/v1/auth/register", "/api/v1/auth/login", REFRESH_PATH, LOGOUT_PATH)
+				.requestMatchers("/api/v1/auth/register", "/api/v1/auth/login", REFRESH_PATH, LOGOUT_PATH,
+						"/api/v1/auth/csrf")
 					.permitAll()
 				.requestMatchers("/actuator/health", "/actuator/info")
 					.permitAll()

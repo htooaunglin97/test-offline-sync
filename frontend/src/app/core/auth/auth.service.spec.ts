@@ -68,7 +68,18 @@ describe('AuthService', () => {
     httpMock = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => httpMock.verify());
+  afterEach(() => {
+    httpMock.verify();
+    clearSessionHint();
+  });
+
+  function setSessionHint(): void {
+    document.cookie = 'fieldsync_session=1; path=/';
+  }
+
+  function clearSessionHint(): void {
+    document.cookie = 'fieldsync_session=; Max-Age=0; path=/';
+  }
 
   async function signIn(): Promise<void> {
     const promise = service.login({ email: 'alice@example.com', password: 'secret-password' });
@@ -167,8 +178,12 @@ describe('AuthService', () => {
     expect(service.getAccessToken()).toBeNull();
   });
 
-  it('restores a session from the refresh cookie', async () => {
+  it('restores a session after priming CSRF for the refresh cookie', async () => {
+    setSessionHint();
     const restore = service.restoreSession();
+
+    httpMock.expectOne('/api/v1/auth/csrf').flush(null, { status: 204, statusText: 'No Content' });
+    await tick();
 
     httpMock
       .expectOne('/api/v1/auth/refresh')
@@ -184,8 +199,22 @@ describe('AuthService', () => {
     expect(service.isAuthenticated()).toBe(true);
   });
 
-  it('stays signed out when there is no valid refresh session', async () => {
+  it('does not probe the server when there is no session hint cookie', async () => {
+    clearSessionHint();
+
+    await service.restoreSession();
+
+    expect(service.isAuthenticated()).toBe(false);
+    expect(service.user()).toBeNull();
+    httpMock.expectNone(() => true);
+  });
+
+  it('stays signed out when the session hint exists but the refresh session is rejected', async () => {
+    setSessionHint();
     const restore = service.restoreSession();
+
+    httpMock.expectOne('/api/v1/auth/csrf').flush(null, { status: 204, statusText: 'No Content' });
+    await tick();
 
     httpMock.expectOne('/api/v1/auth/refresh').flush(
       { code: 'AUTH_REFRESH_INVALID', title: 'Invalid refresh session', status: 401, detail: 'Sign in again.' },

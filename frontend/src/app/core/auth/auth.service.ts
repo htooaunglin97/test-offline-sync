@@ -113,6 +113,14 @@ export class AuthService {
     }
     this.restoreInFlight = (async () => {
       try {
+        if (!this.hasSessionHint()) {
+          this.clearSession();
+          return;
+        }
+        // XSRF-TOKEN is a session cookie. Prime it before the CSRF-protected refresh request,
+        // because it can be missing after a browser restart even though the refresh cookie is
+        // still valid.
+        await firstValueFrom(this.http.get<void>('/api/v1/auth/csrf'));
         await this.refreshAccessToken();
         const [user, workspaces] = await Promise.all([
           firstValueFrom(this.http.get<User>('/api/v1/users/me')),
@@ -154,5 +162,13 @@ export class AuthService {
   private applySession(response: AuthResponse): void {
     this.accessToken = response.accessToken;
     this.userSignal.set(response.user);
+  }
+
+  /** Reads the non-secret hint cookie set by the backend alongside the refresh cookie. */
+  private hasSessionHint(): boolean {
+    return (
+      typeof document !== 'undefined' &&
+      document.cookie.split(';').some((part) => part.trim() === 'fieldsync_session=1')
+    );
   }
 }
