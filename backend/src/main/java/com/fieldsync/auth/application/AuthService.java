@@ -18,6 +18,8 @@ import com.fieldsync.auth.infrastructure.UserRepository;
 import com.fieldsync.common.audit.AuditService;
 import com.fieldsync.common.error.ApiException;
 import com.fieldsync.common.error.ErrorCode;
+import com.fieldsync.sync.domain.SyncStream;
+import com.fieldsync.sync.infrastructure.SyncStreamRepository;
 import com.fieldsync.workspace.domain.Workspace;
 import com.fieldsync.workspace.domain.WorkspaceMember;
 import com.fieldsync.workspace.infrastructure.WorkspaceMemberRepository;
@@ -45,6 +47,8 @@ public class AuthService {
 
 	private final WorkspaceMemberRepository members;
 
+	private final SyncStreamRepository syncStreams;
+
 	private final DeviceService devices;
 
 	private final RefreshTokenService refreshTokens;
@@ -64,11 +68,12 @@ public class AuthService {
 	private final String dummyPasswordHash;
 
 	public AuthService(UserRepository users, WorkspaceRepository workspaces, WorkspaceMemberRepository members,
-			DeviceService devices, RefreshTokenService refreshTokens, JwtTokenService accessTokens,
-			PasswordEncoder passwordEncoder, AuditService audit, Clock clock) {
+			SyncStreamRepository syncStreams, DeviceService devices, RefreshTokenService refreshTokens,
+			JwtTokenService accessTokens, PasswordEncoder passwordEncoder, AuditService audit, Clock clock) {
 		this.users = users;
 		this.workspaces = workspaces;
 		this.members = members;
+		this.syncStreams = syncStreams;
 		this.devices = devices;
 		this.refreshTokens = refreshTokens;
 		this.accessTokens = accessTokens;
@@ -104,6 +109,7 @@ public class AuthService {
 				now);
 		workspaces.save(workspace);
 		members.save(WorkspaceMember.owner(workspace.getId(), user.getId(), now));
+		syncStreams.save(SyncStream.initial(workspace.getId(), now));
 
 		audit.record(workspace.getId(), user.getId(), device.getId(), "USER_REGISTERED", "USER", user.getId(),
 				Map.of());

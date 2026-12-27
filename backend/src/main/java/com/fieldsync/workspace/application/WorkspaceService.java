@@ -16,6 +16,8 @@ import com.fieldsync.auth.infrastructure.UserRepository;
 import com.fieldsync.common.audit.AuditService;
 import com.fieldsync.common.error.ApiException;
 import com.fieldsync.common.error.ErrorCode;
+import com.fieldsync.sync.domain.SyncStream;
+import com.fieldsync.sync.infrastructure.SyncStreamRepository;
 import com.fieldsync.workspace.api.dto.MemberView;
 import com.fieldsync.workspace.api.dto.WorkspaceView;
 import com.fieldsync.workspace.domain.Workspace;
@@ -35,6 +37,8 @@ public class WorkspaceService {
 
 	private final UserRepository users;
 
+	private final SyncStreamRepository syncStreams;
+
 	private final WorkspaceAccessPolicy accessPolicy;
 
 	private final AuditService audit;
@@ -42,10 +46,11 @@ public class WorkspaceService {
 	private final Clock clock;
 
 	public WorkspaceService(WorkspaceRepository workspaces, WorkspaceMemberRepository members, UserRepository users,
-			WorkspaceAccessPolicy accessPolicy, AuditService audit, Clock clock) {
+			SyncStreamRepository syncStreams, WorkspaceAccessPolicy accessPolicy, AuditService audit, Clock clock) {
 		this.workspaces = workspaces;
 		this.members = members;
 		this.users = users;
+		this.syncStreams = syncStreams;
 		this.accessPolicy = accessPolicy;
 		this.audit = audit;
 		this.clock = clock;
@@ -58,6 +63,7 @@ public class WorkspaceService {
 		Workspace workspace = Workspace.create(UUID.randomUUID(), trimmedName, actorUserId, now);
 		workspaces.save(workspace);
 		members.save(WorkspaceMember.owner(workspace.getId(), actorUserId, now));
+		syncStreams.save(SyncStream.initial(workspace.getId(), now));
 		audit.record(workspace.getId(), actorUserId, actorDeviceId, "WORKSPACE_CREATED", "WORKSPACE",
 				workspace.getId(), Map.of("name", trimmedName));
 		return WorkspaceView.from(workspace, WorkspaceRole.OWNER);
@@ -111,8 +117,7 @@ public class WorkspaceService {
 			.filter(Objects::nonNull)
 			.toList();
 	}
-
-	@Transactional
+	
 	public MemberView addMember(UUID workspaceId, UUID actorUserId, UUID actorDeviceId, String email) {
 		accessPolicy.requireOwner(workspaceId, actorUserId);
 		String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
